@@ -27,7 +27,8 @@ class FakeCursor:
         self.executed.append((query, seq_params))
 
     def fetchone(self):
-        if "FROM plans" in (self.executed[-1][0] if self.executed else ""):
+        last_sql = self.executed[-1][0] if self.executed else ""
+        if "FROM plans" in last_sql and "COUNT(*)" not in last_sql:
             return {
                 "id": 1,
                 "name": "Pro",
