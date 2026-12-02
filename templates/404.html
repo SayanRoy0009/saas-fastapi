@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>404 - Page Not Found</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/saas-error.css') }}">
+</head>
+<body class="error-body">
+    <div class="error-box">
+        <p class="error-code">404</p>
+        <h2>Page Not Found</h2>
+        <p>{{ error_message or "The page you requested could not be found." }}</p>
+        <a href="/dashboard" class="error-btn">Back to Dashboard</a>
+    </div>
+</body>
+</html>

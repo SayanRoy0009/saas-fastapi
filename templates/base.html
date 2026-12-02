@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}SaaS Admin Portal{% endblock %}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/saas-dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/saas-common.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+<div class="main-container">
+    {% include "partials/_sidebar.html" %}
+
+    <div class="content">
+        <div class="top-right">
+            <a href="/logout" class="logout-link">Logout</a>
+        </div>
+
+        {% include "partials/_flash.html" %}
+
+        {% block content %}{% endblock %}
+    </div>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}Invoices{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/saas-invoices.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="page-header-row">
+    <h1 style="margin:0;">Invoices & Billing</h1>
+    <a href="/invoices/export?{{ request.args.to_dict(flat=True) | urlencode }}" class="export-btn">
+        <i class="fas fa-file-csv"></i> Export CSV
+    </a>
+</div>
+
+<div class="card-grid">
+    <div class="card">Collected Revenue<br><span>${{ '%.2f'|format(summary.paid_revenue or 0) }}</span></div>
+    <div class="card">Paid Invoices<br><span>{{ summary.paid_count or 0 }}</span></div>
+    <div class="card">Pending Invoices<br><span>{{ summary.pending_count or 0 }}</span></div>
+    <div class="card">Overdue Invoices<br><span>{{ summary.overdue_count or 0 }}</span></div>
+</div>
+
+<div class="search-filter-bar">
+    <form method="get" action="/invoices" class="search-form">
+        <input type="text" name="search" placeholder="Search invoice #, customer, plan..." value="{{ request.args.get('search', '') }}">
+        <select name="status" style="padding:8px 10px; border-radius:6px; border:1px solid #ccc;">
+            <option value="">All Statuses</option>
+            <option value="paid" {% if request.args.get('status') == 'paid' %}selected{% endif %}>Paid</option>
+            <option value="pending" {% if request.args.get('status') == 'pending' %}selected{% endif %}>Pending</option>
+            <option value="overdue" {% if request.args.get('status') == 'overdue' %}selected{% endif %}>Overdue</option>
+            <option value="refunded" {% if request.args.get('status') == 'refunded' %}selected{% endif %}>Refunded</option>
+        </select>
+        <button type="submit"><i class="fas fa-search"></i> Filter</button>
+    </form>
+</div>
+
+{% if invoices %}
+<div class="customer-list">
+    <div class="customer-list-header invoice-grid">
+        <div>Invoice #</div>
+        <div>Customer</div>
+        <div>Plan</div>
+        <div>Amount</div>
+        <div>Status</div>
+        <div>Issued</div>
+        <div>Action</div>
+    </div>
+    {% for inv in invoices %}
+    <div class="customer-list-row invoice-grid">
+        <div><strong>{{ inv.invoice_number }}</strong></div>
+        <div>
+            {% if inv.user_id %}
+                <a class="customer-link" href="/customers/{{ inv.user_id }}">{{ inv.username }}</a>
+            {% else %}
+                {{ inv.username or 'Unknown' }}
+            {% endif %}
+        </div>
+        <div>{{ inv.plan_name }}</div>
+        <div>${{ '%.2f'|format(inv.amount) }}</div>
+        <div><span class="status-badge {{ inv.status }}">{{ inv.status }}</span></div>
+        <div>{{ inv.issued_at.strftime('%b %d, %Y') if inv.issued_at else '-' }}</div>
+        <div>
+            {% if inv.status in ['pending', 'overdue'] %}
+            <form method="POST" action="/invoices/mark-paid/{{ inv.id }}" style="margin:0;">
+                <button type="submit" class="mark-paid-btn">Mark Paid</button>
+            </form>
+            {% else %}
+            <span style="color:#a0aec0;">—</span>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">No invoices match the current filter.</div>
+{% endif %}
+
+<div class="pagination-container">
+    <div class="page-info">Showing page {{ current_page }} of {{ total_pages }}</div>
+    <div class="pagination">
+        {% set base_args = request.args.to_dict(flat=True) %}
+        {% if current_page > 1 %}
+            {% set prev_args = base_args.copy() %}
+            {% set _ = prev_args.update({'page': current_page - 1}) %}
+            <a href="/invoices?{{ prev_args | urlencode }}">&laquo;</a>
+        {% endif %}
+        {% for i in range(1, total_pages + 1) %}
+            {% if i >= current_page - 2 and i <= current_page + 2 %}
+                {% set page_args = base_args.copy() %}
+                {% set _ = page_args.update({'page': i}) %}
+                {% if i == current_page %}
+                    <span class="active">{{ i }}</span>
+                {% else %}
+                    <a href="/invoices?{{ page_args | urlencode }}">{{ i }}</a>
+                {% endif %}
+            {% endif %}
+        {% endfor %}
+        {% if current_page < total_pages %}
+            {% set next_args = base_args.copy() %}
+            {% set _ = next_args.update({'page': current_page + 1}) %}
+            <a href="/invoices?{{ next_args | urlencode }}">&raquo;</a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

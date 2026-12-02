@@ -1,49 +1,26 @@
 import math
-from typing import Optional, List
+from typing import Optional
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel, Field
 
-# We import get_db from main
-from main import get_db
+from database import get_db, log_activity, serialize_row, serialize_rows
+from schemas import InvoiceStatusUpdate, PlanCreate, PlanUpdate
 
 api_router = APIRouter(tags=["REST APIs"])
 
 
-# Helper to convert Decimal and datetime objects for clean JSON responses
-def serialize_row(row: dict) -> dict:
-    if not row:
-        return row
-    result = {}
-    for k, v in row.items():
-        if hasattr(v, "isoformat"):
-            result[k] = v.isoformat()
-        elif hasattr(v, "__float__"):
-            result[k] = float(v)
-        else:
-            result[k] = v
-    return result
-
-
-def serialize_rows(rows: list) -> list:
-    return [serialize_row(r) for r in rows]
-
-
-# Pydantic Schemas
-class PlanBase(BaseModel):
-    name: str = Field(..., example="Pro")
-    price: float = Field(..., example=24.99)
-    description: str = Field(..., example="Best for growing teams")
-    max_projects: int = Field(..., example=100)
-    max_team_size: int = Field(..., example=50)
-    target_user: str = Field(..., example="mid")
-
-
-class PlanCreate(PlanBase):
-    pass
-
-
-class PlanUpdate(PlanBase):
-    pass
+@api_router.get("/health", summary="API Health Check")
+def api_health():
+    db_ok = True
+    try:
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        cur.fetchone()
+        cur.close()
+        conn.close()
+    except Exception:
+        db_ok = False
+    return {"status": "ok", "database": "ok" if db_ok else "unavailable"}
 
 
 # -----------------------------------------------------------------------------
@@ -67,9 +44,7 @@ def get_dashboard_data():
         total_plans = cursor.fetchone()["total_plans"]
 
         cursor.execute("""
-            SELECT 
-                MONTH(created_at) AS month,
-                COUNT(*) AS user_count
+            SELECT MONTH(created_at) AS month, COUNT(*) AS user_count
             FROM users
             GROUP BY MONTH(created_at)
             ORDER BY month ASC
@@ -77,9 +52,7 @@ def get_dashboard_data():
         user_data = cursor.fetchall()
 
         cursor.execute("""
-            SELECT 
-                MONTH(start_date) AS month,
-                COUNT(*) AS subscription_count
+            SELECT MONTH(start_date) AS month, COUNT(*) AS subscription_count
             FROM subscriptions
             WHERE plan_id IS NOT NULL
             GROUP BY MONTH(start_date)
@@ -109,8 +82,7 @@ def list_plans():
     cursor = conn.cursor(dictionary=True)
     try:
         cursor.execute("SELECT * FROM plans ORDER BY price ASC")
-        plans = cursor.fetchall()
-        return serialize_rows(plans)
+        return serialize_rows(cursor.fetchall())
     finally:
         cursor.close()
         conn.close()
@@ -199,7 +171,7 @@ def list_customers(
     subscription: Optional[str] = Query(None, description="Filter by plan name, e.g. Free, Pro"),
     sort: str = Query("desc", pattern="^(asc|desc)$", description="Sort order by join date (asc/desc)"),
     date_start: Optional[str] = Query(None, description="Filter joined on or after (YYYY-MM-DD)"),
-    date_end: Optional[str] = Query(None, description="Filter joined on or before (YYYY-MM-DD)")
+    date_end: Optional[str] = Query(None, description="Filter joined on or before (YYYY-MM-DD)"),
 ):
     offset = (page - 1) * per_page
     where_clauses = []
@@ -231,19 +203,22 @@ def list_customers(
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
     try:
-        count_query = f"""
+        cursor.execute(
+            f"""
             SELECT COUNT(*) AS total
             FROM users u
             LEFT JOIN subscriptions s ON s.user_id = u.id
             LEFT JOIN plans p ON p.id = s.plan_id
             {where_sql}
-        """
-        cursor.execute(count_query, params)
+            """,
+            params,
+        )
         total = cursor.fetchone()["total"]
         total_pages = (total + per_page - 1) // per_page if total > 0 else 1
 
         sort_dir = "ASC" if sort.lower() == "asc" else "DESC"
-        data_query = f"""
+        cursor.execute(
+            f"""
             SELECT u.id, u.username, u.email, u.created_at,
                    CASE WHEN s.plan_id IS NULL THEN 'Free' ELSE p.name END AS subscription_type
             FROM users u
@@ -252,8 +227,9 @@ def list_customers(
             {where_sql}
             ORDER BY u.created_at {sort_dir}
             LIMIT %s OFFSET %s
-        """
-        cursor.execute(data_query, params + [per_page, offset])
+            """,
+            params + [per_page, offset],
+        )
         rows = cursor.fetchall()
 
         return {
@@ -261,7 +237,48 @@ def list_customers(
             "page": page,
             "per_page": per_page,
             "total_pages": total_pages,
-            "customers": serialize_rows(rows)
+            "customers": serialize_rows(rows),
+        }
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@api_router.get("/customers/{user_id}", summary="Get Customer Profile and Invoices")
+def get_customer_detail(user_id: int):
+    conn = get_db()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            """
+            SELECT u.id, u.username, u.email, u.role, u.created_at,
+                   s.id AS subscription_id, s.start_date,
+                   COALESCE(p.name, 'Free') AS plan_name,
+                   COALESCE(p.price, 0.00) AS plan_price
+            FROM users u
+            LEFT JOIN subscriptions s ON s.user_id = u.id
+            LEFT JOIN plans p ON p.id = s.plan_id
+            WHERE u.id = %s
+            """,
+            (user_id,),
+        )
+        customer = cursor.fetchone()
+        if not customer:
+            raise HTTPException(status_code=404, detail="Customer not found")
+
+        cursor.execute(
+            """
+            SELECT id, invoice_number, plan_name, amount, status, issued_at, due_date
+            FROM invoices
+            WHERE user_id = %s
+            ORDER BY issued_at DESC
+            """,
+            (user_id,),
+        )
+        invoices = cursor.fetchall()
+        return {
+            "customer": serialize_row(customer),
+            "invoices": serialize_rows(invoices),
         }
     finally:
         cursor.close()
@@ -278,7 +295,7 @@ def list_subscriptions(
     search: Optional[str] = Query(None),
     plan: Optional[str] = Query(None),
     date_start: Optional[str] = Query(None),
-    date_end: Optional[str] = Query(None)
+    date_end: Optional[str] = Query(None),
 ):
     offset = (page - 1) * per_page
     where_clauses = []
@@ -307,27 +324,31 @@ def list_subscriptions(
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
     try:
-        count_query = f"""
+        cursor.execute(
+            f"""
             SELECT COUNT(*) AS total_count
             FROM subscriptions s
             LEFT JOIN plans p ON p.id = s.plan_id
             LEFT JOIN users u ON u.id = s.user_id
             {where_sql}
-        """
-        cursor.execute(count_query, params)
+            """,
+            params,
+        )
         total_count = cursor.fetchone()["total_count"]
         total_pages = math.ceil(total_count / per_page) if total_count else 1
 
-        data_query = f"""
-            SELECT s.id, p.name AS plan_name, u.username, u.email, s.start_date
+        cursor.execute(
+            f"""
+            SELECT s.id, p.name AS plan_name, u.id AS user_id, u.username, u.email, s.start_date
             FROM subscriptions s
             LEFT JOIN plans p ON p.id = s.plan_id
             LEFT JOIN users u ON u.id = s.user_id
             {where_sql}
             ORDER BY s.start_date DESC
             LIMIT %s OFFSET %s
-        """
-        cursor.execute(data_query, params + [per_page, offset])
+            """,
+            params + [per_page, offset],
+        )
         details = cursor.fetchall()
 
         return {
@@ -335,7 +356,7 @@ def list_subscriptions(
             "page": page,
             "per_page": per_page,
             "total_pages": total_pages,
-            "subscriptions": serialize_rows(details)
+            "subscriptions": serialize_rows(details),
         }
     finally:
         cursor.close()
@@ -370,7 +391,138 @@ def get_subscription_chart_data():
         return {
             "months": months,
             "plan_names": plan_names,
-            "plan_data": plan_data
+            "plan_data": plan_data,
+        }
+    finally:
+        cursor.close()
+        conn.close()
+
+
+# -----------------------------------------------------------------------------
+# 5. Invoices & Activity APIs
+# -----------------------------------------------------------------------------
+@api_router.get("/invoices", summary="List and Filter Invoices")
+def list_invoices(
+    page: int = Query(1, ge=1),
+    per_page: int = Query(10, ge=1, le=100),
+    search: Optional[str] = Query(None),
+    inv_status: Optional[str] = Query(None, alias="status"),
+):
+    offset = (page - 1) * per_page
+    where_clauses = []
+    params = []
+
+    if search:
+        like = f"%{search.strip()}%"
+        where_clauses.append("(i.invoice_number LIKE %s OR u.username LIKE %s OR i.plan_name LIKE %s)")
+        params += [like] * 3
+
+    if inv_status and inv_status.lower() in {"paid", "pending", "overdue", "refunded"}:
+        where_clauses.append("i.status = %s")
+        params.append(inv_status.lower())
+
+    where_sql = "WHERE " + " AND ".join(where_clauses) if where_clauses else ""
+
+    conn = get_db()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            f"""
+            SELECT COUNT(*) AS total
+            FROM invoices i
+            LEFT JOIN users u ON u.id = i.user_id
+            {where_sql}
+            """,
+            params,
+        )
+        total = cursor.fetchone()["total"]
+        total_pages = math.ceil(total / per_page) if total else 1
+
+        cursor.execute(
+            f"""
+            SELECT i.id, i.invoice_number, i.user_id, u.username, u.email,
+                   i.plan_name, i.amount, i.status, i.issued_at, i.due_date
+            FROM invoices i
+            LEFT JOIN users u ON u.id = i.user_id
+            {where_sql}
+            ORDER BY i.issued_at DESC, i.id DESC
+            LIMIT %s OFFSET %s
+            """,
+            params + [per_page, offset],
+        )
+        rows = cursor.fetchall()
+        return {
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages,
+            "invoices": serialize_rows(rows),
+        }
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@api_router.patch("/invoices/{invoice_id}", summary="Update Invoice Status")
+def update_invoice_status(invoice_id: int, payload: InvoiceStatusUpdate):
+    conn = get_db()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT id, invoice_number FROM invoices WHERE id = %s", (invoice_id,))
+        existing = cursor.fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="Invoice not found")
+
+        cursor.execute("UPDATE invoices SET status = %s WHERE id = %s", (payload.status, invoice_id))
+        log_activity(
+            cursor,
+            "api",
+            "INVOICE_STATUS_UPDATED",
+            target=existing["invoice_number"],
+            details=f"Status updated to {payload.status}",
+        )
+        conn.commit()
+        cursor.execute("SELECT * FROM invoices WHERE id = %s", (invoice_id,))
+        return serialize_row(cursor.fetchone())
+    finally:
+        cursor.close()
+        conn.close()
+
+
+@api_router.get("/activity", summary="List Recent Activity Audit Logs")
+def list_activity_logs(
+    page: int = Query(1, ge=1),
+    per_page: int = Query(15, ge=1, le=100),
+    action: Optional[str] = Query(None),
+):
+    offset = (page - 1) * per_page
+    where_sql = "WHERE action = %s" if action else ""
+    params = [action] if action else []
+
+    conn = get_db()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(f"SELECT COUNT(*) AS total FROM activity_logs {where_sql}", params)
+        total = cursor.fetchone()["total"]
+        total_pages = math.ceil(total / per_page) if total else 1
+
+        cursor.execute(
+            f"""
+            SELECT id, actor, action, target, details, created_at
+            FROM activity_logs
+            {where_sql}
+            ORDER BY created_at DESC, id DESC
+            LIMIT %s OFFSET %s
+            """,
+            params + [per_page, offset],
+        )
+        rows = cursor.fetchall()
+        return {
+            "total": total,
+            "page": page,
+            "per_page": per_page,
+            "total_pages": total_pages,
+            "logs": serialize_rows(rows),
         }
     finally:
         cursor.close()

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Portal Settings{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/saas-settings.css') }}">
+{% endblock %}
+
+{% block content %}
+<h1>Portal Settings</h1>
+
+<div class="settings-grid">
+    <div class="settings-card">
+        <h2>General Preferences</h2>
+        <form method="POST" action="/settings/preferences" class="settings-form">
+            <div>
+                <label for="company_name">Brand / Company Name</label>
+                <input type="text" id="company_name" name="company_name" value="{{ settings.company_name }}" required>
+            </div>
+            <div>
+                <label for="support_email">Support Email</label>
+                <input type="email" id="support_email" name="support_email" value="{{ settings.support_email }}" required>
+            </div>
+            <div>
+                <label for="currency">Billing Currency</label>
+                <select id="currency" name="currency">
+                    {% for curr in ['USD', 'EUR', 'GBP', 'INR'] %}
+                    <option value="{{ curr }}" {% if settings.currency == curr %}selected{% endif %}>{{ curr }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="items_per_page">Default Rows Per Page</label>
+                <input type="number" id="items_per_page" name="items_per_page" min="5" max="50" value="{{ settings.items_per_page }}">
+            </div>
+            <div class="checkbox-row">
+                <input type="checkbox" id="maintenance_mode" name="maintenance_mode" {% if settings.maintenance_mode == 'true' %}checked{% endif %}>
+                <label for="maintenance_mode" style="margin:0;">Enable Maintenance Banner</label>
+            </div>
+            <button type="submit" class="save-btn">Save Preferences</button>
+        </form>
+    </div>
+
+    <div class="settings-card">
+        <h2>Admin Account & Security</h2>
+        {% if admin_user %}
+        <p style="color:#4a5568; font-size:14px;">
+            Signed in as <strong>{{ admin_user.username }}</strong> ({{ admin_user.email }})
+        </p>
+        {% endif %}
+        <form method="POST" action="/settings/password" class="settings-form">
+            <div>
+                <label for="current_password">Current Password</label>
+                <input type="password" id="current_password" name="current_password" required>
+            </div>
+            <div>
+                <label for="new_password">New Password</label>
+                <input type="password" id="new_password" name="new_password" required>
+            </div>
+            <div>
+                <label for="confirm_password">Confirm New Password</label>
+                <input type="password" id="confirm_password" name="confirm_password" required>
+            </div>
+            <button type="submit" class="save-btn">Update Password</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,65 @@
+.invoice-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1.2fr 1fr 0.9fr 0.9fr 1fr 1fr;
+    align-items: center;
+    gap: 12px;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: capitalize;
+    color: #ffffff;
+}
+
+.status-badge.paid {
+    background-color: #38a169;
+}
+
+.status-badge.pending {
+    background-color: #d69e2e;
+}
+
+.status-badge.overdue {
+    background-color: #e53e3e;
+}
+
+.status-badge.refunded {
+    background-color: #718096;
+}
+
+.mark-paid-btn {
+    background-color: #2b6cb0;
+    color: #ffffff;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.mark-paid-btn:hover {
+    background-color: #1a4f89;
+}
+
+.action-chip {
+    display: inline-block;
+    background-color: #edf2f7;
+    color: #2d3748;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: monospace;
+}
+
+.activity-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr 1.2fr 2fr 1.2fr;
+    align-items: center;
+    gap: 12px;
+}

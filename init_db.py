@@ -4,6 +4,8 @@ import mysql.connector
 from werkzeug.security import generate_password_hash
 from dotenv import load_dotenv
 
+from database import ensure_extended_tables, log_activity
+
 # Load .env file if present
 load_dotenv()
 
@@ -19,19 +21,17 @@ def run_init():
     print(f"  FastAPI SaaS Database Setup: [{DB_NAME}]")
     print("=" * 60)
 
-    # Allow interactive confirmation or credential override if needed
-    print(f"Connecting with current settings:")
+    print("Connecting with current settings:")
     print(f"  Host: {DB_HOST}")
     print(f"  User: {DB_USER}")
     print(f"  Database to create: {DB_NAME}")
-    
+
     conn = None
     try:
-        # Try connecting with initial credentials
         conn = mysql.connector.connect(
             host=DB_HOST,
             user=DB_USER,
-            password=DB_PASS
+            password=DB_PASS,
         )
     except mysql.connector.Error as err:
         print(f"\n[!] Connection failed with user '{DB_USER}' (Error: {err.msg})")
@@ -43,7 +43,7 @@ def run_init():
             conn = mysql.connector.connect(
                 host=DB_HOST,
                 user=DB_USER,
-                password=DB_PASS
+                password=DB_PASS,
             )
         except mysql.connector.Error as err2:
             print(f"\n[ERROR] Unable to connect to MySQL: {err2}")
@@ -92,6 +92,9 @@ def run_init():
         )
     """)
 
+    print("[*] Creating tables 'invoices', 'activity_logs', and 'app_settings'...")
+    ensure_extended_tables(cursor)
+
     # Seed default plans if empty
     cursor.execute("SELECT COUNT(*) FROM plans")
     if cursor.fetchone()[0] == 0:
@@ -116,6 +119,7 @@ def run_init():
             INSERT INTO users (username, email, password, role)
             VALUES ('admin', 'admin@example.com', %s, 'admin')
         """, (hashed_admin_pass,))
+        log_activity(cursor, "system", "DB_INITIALIZED", target=DB_NAME, details="Created default plans and admin user")
 
     conn.commit()
 
@@ -135,13 +139,13 @@ SECRET_KEY=fastapi-saas-super-secret-key-12345
     conn.close()
 
     print("\n" + "=" * 60)
-    print("  [SUCCESS] Database 'saas_fastapi' initialized successfully!")
+    print(f"  [SUCCESS] Database '{DB_NAME}' initialized successfully!")
     print(f"  Configuration saved to: {env_path}")
     print("  Default Admin Login:")
     print("    Username: admin")
     print("    Password: admin123")
     print("=" * 60)
-    print("\nNext step: Run 'python run.py' to launch your FastAPI app.")
+    print("\nNext step: Run 'python seed_data.py' then 'python run.py' to launch your FastAPI app.")
     return True
 
 

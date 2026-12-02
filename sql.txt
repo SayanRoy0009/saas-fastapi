@@ -7,11 +7,6 @@
 CREATE DATABASE IF NOT EXISTS saas_fastapi;
 USE saas_fastapi;
 
--- Optional: Create MySQL application user if you wish to use 'flaskuser'
--- CREATE USER IF NOT EXISTS 'flaskuser'@'localhost' IDENTIFIED BY 'flaskpass';
--- GRANT ALL PRIVILEGES ON saas_fastapi.* TO 'flaskuser'@'localhost';
--- FLUSH PRIVILEGES;
-
 -- 2. Users Table
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -44,7 +39,39 @@ CREATE TABLE IF NOT EXISTS subscriptions (
     FOREIGN KEY (plan_id) REFERENCES plans(id) ON DELETE SET NULL
 );
 
--- 5. Insert Default Subscription Plans
+-- 5. Invoices Table
+CREATE TABLE IF NOT EXISTS invoices (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    invoice_number VARCHAR(32) NOT NULL UNIQUE,
+    user_id INT NOT NULL,
+    subscription_id INT NULL,
+    plan_name VARCHAR(100) NOT NULL,
+    amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    status ENUM('paid', 'pending', 'overdue', 'refunded') DEFAULT 'paid',
+    issued_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    due_date DATETIME NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (subscription_id) REFERENCES subscriptions(id) ON DELETE SET NULL
+);
+
+-- 6. Activity Logs Table
+CREATE TABLE IF NOT EXISTS activity_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    actor VARCHAR(50) NOT NULL,
+    action VARCHAR(100) NOT NULL,
+    target VARCHAR(120) NULL,
+    details TEXT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 7. App Settings Table
+CREATE TABLE IF NOT EXISTS app_settings (
+    setting_key VARCHAR(100) PRIMARY KEY,
+    setting_value VARCHAR(255) NOT NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- 8. Insert Default Subscription Plans
 INSERT INTO plans (name, price, description, max_projects, max_team_size, target_user)
 VALUES
 ('Free', 0.00, 'For personal use or evaluation', 10, 5, 'personal'),
@@ -52,7 +79,7 @@ VALUES
 ('Pro', 24.99, 'Best for growing teams', 100, 50, 'mid'),
 ('Premium', 49.99, 'For large organizations', 250, 100, 'large');
 
--- 6. Insert Default Admin User
+-- 9. Insert Default Admin User
 -- Credentials: Username = admin | Password = admin123
 INSERT INTO users (username, email, password, role)
 VALUES (
@@ -61,3 +88,12 @@ VALUES (
     'scrypt:32768:8:1$E6gywp5e6XxUISwE$d55b1b4631d150cd55a273a464f09f7d80f528108d16136affc4db1fcc34c0067fb2a9a016276b91887aa80fbaf71974c1c77443a6ff1f335070d615a470594d',
     'admin'
 );
+
+-- 10. Insert Default App Settings
+INSERT IGNORE INTO app_settings (setting_key, setting_value)
+VALUES
+('company_name', 'MySaaS'),
+('support_email', 'support@mysaas.local'),
+('currency', 'USD'),
+('items_per_page', '10'),
+('maintenance_mode', 'false');

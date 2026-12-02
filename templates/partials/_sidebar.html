@@ -1,0 +1,40 @@
+<div class="sidebar">
+    <h2 class="site-title"><a href="/">{{ brand_name or 'MySaaS' }}</a></h2>
+    <ul>
+        <li>
+            <a href="/dashboard" class="{% if current_path == '/dashboard' %}active-nav{% endif %}">
+                <i class="fas fa-chart-line"></i> Dashboard
+            </a>
+        </li>
+        <li>
+            <a href="/customers" class="{% if current_path and current_path.startswith('/customers') %}active-nav{% endif %}">
+                <i class="fas fa-users"></i> Customers
+            </a>
+        </li>
+        <li>
+            <a href="/subscriptions" class="{% if current_path and current_path.startswith('/subscriptions') %}active-nav{% endif %}">
+                <i class="fas fa-layer-group"></i> Subscriptions
+            </a>
+        </li>
+        <li>
+            <a href="/plans" class="{% if current_path and current_path.startswith('/plans') %}active-nav{% endif %}">
+                <i class="fas fa-tags"></i> Plans
+            </a>
+        </li>
+        <li>
+            <a href="/invoices" class="{% if current_path and current_path.startswith('/invoices') %}active-nav{% endif %}">
+                <i class="fas fa-file-invoice-dollar"></i> Invoices
+            </a>
+        </li>
+        <li>
+            <a href="/activity" class="{% if current_path and current_path.startswith('/activity') %}active-nav{% endif %}">
+                <i class="fas fa-history"></i> Activity Log
+            </a>
+        </li>
+        <li>
+            <a href="/settings" class="{% if current_path and current_path.startswith('/settings') %}active-nav{% endif %}">
+                <i class="fas fa-cog"></i> Settings
+            </a>
+        </li>
+    </ul>
+</div>

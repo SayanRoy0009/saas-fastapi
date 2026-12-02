@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Customer: {{ customer.username }}{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/saas-customer-detail.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/saas-invoices.css') }}">
+{% endblock %}
+
+{% block content %}
+<a href="/customers" class="back-link"><i class="fas fa-arrow-left"></i> Back to Customers</a>
+
+<div class="page-header-row">
+    <h1>{{ customer.username }}</h1>
+    <span class="subscription-badge {{ customer.plan_name|lower }}">{{ customer.plan_name }}</span>
+</div>
+
+<div class="profile-cards">
+    <div class="profile-card">
+        <h3>Account Details</h3>
+        <p><strong>Customer ID:</strong> #{{ customer.id }}</p>
+        <p><strong>Email:</strong> {{ customer.email }}</p>
+        <p><strong>Role:</strong> {{ customer.role | capitalize }}</p>
+        <p><strong>Joined:</strong> {{ customer.created_at.strftime('%b %d, %Y') if customer.created_at else '-' }}</p>
+    </div>
+
+    <div class="profile-card">
+        <h3>Current Subscription</h3>
+        <p><strong>Plan:</strong> {{ customer.plan_name }}</p>
+        <p><strong>Monthly Price:</strong> ${{ '%.2f'|format(customer.plan_price or 0) }}</p>
+        <p><strong>Started:</strong> {{ customer.start_date.strftime('%b %d, %Y') if customer.start_date else '-' }}</p>
+        <p><strong>Quotas:</strong> {{ customer.max_projects or 10 }} Projects / {{ customer.max_team_size or 5 }} Team</p>
+    </div>
+</div>
+
+<h2>Invoice History</h2>
+{% if invoices %}
+<div class="customer-list">
+    <div class="customer-list-header invoice-grid">
+        <div>Invoice #</div>
+        <div>Plan</div>
+        <div>Amount</div>
+        <div>Status</div>
+        <div>Issued</div>
+        <div>Due Date</div>
+        <div>Action</div>
+    </div>
+    {% for inv in invoices %}
+    <div class="customer-list-row invoice-grid">
+        <div><strong>{{ inv.invoice_number }}</strong></div>
+        <div>{{ inv.plan_name }}</div>
+        <div>${{ '%.2f'|format(inv.amount) }}</div>
+        <div><span class="status-badge {{ inv.status }}">{{ inv.status }}</span></div>
+        <div>{{ inv.issued_at.strftime('%b %d, %Y') if inv.issued_at else '-' }}</div>
+        <div>{{ inv.due_date.strftime('%b %d, %Y') if inv.due_date else '-' }}</div>
+        <div>
+            {% if inv.status in ['pending', 'overdue'] %}
+            <form method="POST" action="/invoices/mark-paid/{{ inv.id }}" style="margin:0;">
+                <button type="submit" class="mark-paid-btn">Mark Paid</button>
+            </form>
+            {% else %}
+            <span style="color:#a0aec0;">—</span>
+            {% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">No invoices found for this customer yet.</div>
+{% endif %}
+{% endblock %}

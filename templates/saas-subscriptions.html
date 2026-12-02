@@ -1,119 +1,31 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <title>Subscriptions</title>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/saas-dashboard.css') }}">
-</head>
-<body>
-<div class="main-container">
-    <!-- Sidebar -->
-    <div class="sidebar">
-        <h2><a href="/">MySaaS</a></h2>
-        <ul>
-            <li><a href="/dashboard">Dashboard</a></li>
-            <li><a href="/customers">Customers</a></li>
-            <li><a href="/subscriptions">Subscriptions</a></li>
-            <li><a href="/plans">Plans</a></li>
-        </ul>
-    </div>
+{% extends "base.html" %}
 
-    <!-- Content -->
-    <div class="content">
-            <div class="top-right">
-                <a href="/logout" class="logout-link">Logout</a>
-            </div>
-        <h1>Subscriptions Overview</h1>
+{% block title %}Subscriptions{% endblock %}
 
-        <!-- Chart -->
-        <div class="chart-container">
-            <canvas id="subsChart"></canvas>
-            <script>
-    const ctx = document.getElementById('subsChart').getContext('2d');
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+{% endblock %}
 
-    // Fetch chart metrics from FastAPI REST API endpoint (visible in DevTools Network Fetch/XHR)
-    fetch('/api/subscriptions/chart')
-        .then(response => response.json())
-        .then(data => {
-            const months = data.months;
-            const planNames = data.plan_names;
-            const planData = data.plan_data;
+{% block content %}
+<div class="page-header-row">
+    <h1 style="margin:0;">Subscriptions Overview</h1>
+    <a href="/subscriptions/export?{{ request.args.to_dict(flat=True) | urlencode }}" class="export-btn">
+        <i class="fas fa-file-csv"></i> Export CSV
+    </a>
+</div>
 
-            const monthLabels = months.map(m => new Date(2021, m - 1).toLocaleString('default', { month: 'short' }));
+<div class="chart-container">
+    <canvas id="subsChart"></canvas>
+</div>
 
-            const planColors = {
-                "Free": "#a0aec0",
-                "Basic": "#4299e1",
-                "Pro": "#38a169",
-                "Premium": "#d69e2e"
-            };
-
-            function getRandomColor() {
-                const letters = '0123456789ABCDEF';
-                let color = '#';
-                for (let i = 0; i < 6; i++) {
-                    color += letters[Math.floor(Math.random() * 16)];
-                }
-                return color;
-            }
-
-            const datasets = planNames.map(plan => ({
-                label: plan,
-                data: planData[plan],
-                fill: false,
-                borderColor: planColors[plan] || getRandomColor(),
-                backgroundColor: planColors[plan] || getRandomColor(),
-                tension: 0.3,
-                pointRadius: 4,
-                pointHoverRadius: 6
-            }));
-
-            new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: monthLabels,
-                    datasets: datasets
-                },
-                options: {
-                    responsive: true,
-                    plugins: {
-                        legend: { position: 'top' },
-                        title: {
-                            display: true,
-                            text: 'Monthly Subscriptions by Plan',
-                            font: { size: 16 }
-                        }
-                    },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            title: { display: true, text: 'Count' }
-                        },
-                        x: {
-                            title: { display: true, text: 'Month' }
-                        }
-                    }
-                }
-            });
-        })
-        .catch(err => console.error("Error fetching subscription chart API:", err));
-</script>
-
-
-        </div>
-
-        <!-- <h2 style="margin-top: 30px;">Subscription Details</h2> -->
 <h2 style="margin-top: 30px;">Subscription Details</h2>
 
-<!-- Search + Filter Bar -->
 <div class="search-filter-bar">
-    <!-- Search -->
     <form method="get" action="{{ url_for('subscriptions') }}" class="search-form">
         <input type="text" name="search" placeholder="Search by name, email, plan..." value="{{ request.args.get('search', '') }}">
         <button type="submit"><i class="fas fa-search"></i> Search</button>
     </form>
 
-    <!-- Filter -->
     <div class="filter-dropdown">
         <button id="filterToggle" type="button">
             <i class="fas fa-filter"></i> Filter
@@ -143,7 +55,6 @@
     </div>
 </div>
 
-<!-- Subscription Customer List -->
 <div class="customer-list" style="margin-top: 30px;">
     <div class="customer-list-header">
         <div>Plan</div>
@@ -160,17 +71,14 @@
                 {{ d.plan_name or 'Free' }}
             </span>
         </div>
-        <div>{{ d.username }}</div>
+        <div><a class="customer-link" href="/customers/{{ d.user_id }}">{{ d.username }}</a></div>
         <div>{{ d.email }}</div>
-        <!-- <div>{{ d.start_date.strftime('%Y-%m-%d') }}</div> -->
-         <div>{{ d.start_date.strftime('%b %d, %Y') }}</div>
-
+        <div>{{ d.start_date.strftime('%b %d, %Y') }}</div>
     </div>
     {% endfor %}
     </div>
 </div>
 
-<!-- Pagination -->
 <div class="pagination-container">
     <div class="page-info">
         Showing page {{ current_page }} of {{ total_pages }}
@@ -216,21 +124,75 @@
         {% endif %}
     </div>
 </div>
+{% endblock %}
 
-
+{% block scripts %}
 <script>
+    const ctx = document.getElementById('subsChart').getContext('2d');
+
+    fetch('/api/subscriptions/chart')
+        .then(response => response.json())
+        .then(data => {
+            const months = data.months;
+            const planNames = data.plan_names;
+            const planData = data.plan_data;
+            const monthLabels = months.map(m => new Date(2021, m - 1).toLocaleString('default', { month: 'short' }));
+
+            const planColors = {
+                "Free": "#a0aec0",
+                "Basic": "#4299e1",
+                "Pro": "#38a169",
+                "Premium": "#d69e2e"
+            };
+
+            function getRandomColor() {
+                const letters = '0123456789ABCDEF';
+                let color = '#';
+                for (let i = 0; i < 6; i++) {
+                    color += letters[Math.floor(Math.random() * 16)];
+                }
+                return color;
+            }
+
+            const datasets = planNames.map(plan => ({
+                label: plan,
+                data: planData[plan],
+                fill: false,
+                borderColor: planColors[plan] || getRandomColor(),
+                backgroundColor: planColors[plan] || getRandomColor(),
+                tension: 0.3,
+                pointRadius: 4,
+                pointHoverRadius: 6
+            }));
+
+            new Chart(ctx, {
+                type: 'line',
+                data: { labels: monthLabels, datasets: datasets },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'top' },
+                        title: { display: true, text: 'Monthly Subscriptions by Plan', font: { size: 16 } }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, title: { display: true, text: 'Count' } },
+                        x: { title: { display: true, text: 'Month' } }
+                    }
+                }
+            });
+        })
+        .catch(err => console.error("Error fetching subscription chart API:", err));
+
     const toggle = document.getElementById('filterToggle');
     const panel = document.getElementById('filterPanel');
     toggle.addEventListener('click', () => {
         panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
     });
 
-    // Client-side fetch for subscriptions table (visible in DevTools Fetch/XHR tab)
     const subApiUrl = '/api/subscriptions' + (window.location.search || '?page=1');
     fetch(subApiUrl)
         .then(response => response.json())
         .then(data => {
-            console.log("Subscriptions Table API:", data);
             if (data && data.subscriptions && data.subscriptions.length > 0) {
                 const container = document.getElementById('subRows');
                 if (container) {
@@ -249,7 +211,7 @@
                                     ${planName}
                                 </span>
                             </div>
-                            <div>${s.username}</div>
+                            <div><a class="customer-link" href="/customers/${s.user_id}">${s.username}</a></div>
                             <div>${s.email}</div>
                             <div>${dateFormatted}</div>
                         </div>`;
@@ -259,7 +221,4 @@
         })
         .catch(err => console.error("Error fetching subscriptions API:", err));
 </script>
-
-</body>
-</html>
-
+{% endblock %}
